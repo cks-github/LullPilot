@@ -8,6 +8,27 @@ LullPilot brings the cloud authentication, device discovery, live telemetry, and
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <table>
+    <tr>
+      <td align="center">
+        <img src="docs/screenshots/login_light.png" alt="LullPilot Login Screen (Light Mode)" width="270" />
+        <br />
+        <sub><b>Sign In — Light Mode</b></sub>
+      </td>
+      <td align="center">
+        <img src="docs/screenshots/login_dark.png" alt="LullPilot Login Screen (Dark Mode)" width="270" />
+        <br />
+        <sub><b>Sign In — Dark Mode</b></sub>
+      </td>
+    </tr>
+  </table>
+</p>
+
+---
+
 ## Features
 
 - **One-Time Encrypted Sign-In** — Authenticates with your Happiest Baby SNOO cloud account and stores your credentials and tokens encrypted on-device using Android Keystore (AES-256-GCM) and Jetpack DataStore, with automatic token refresh.
