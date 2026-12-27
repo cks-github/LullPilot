@@ -7,7 +7,6 @@ import com.example.snoo.model.SnooDevice
 import com.example.snoo.model.SnooLiveStatus
 import com.example.snoo.remote.SnooAuthException
 import com.example.snoo.remote.SnooCloudApi
-import com.example.snoo.remote.SnooCommandException
 import com.example.snoo.remote.SnooRealtimeClient
 import com.example.snoo.storage.CredentialStore
 import kotlinx.coroutines.flow.Flow
@@ -117,20 +116,28 @@ class SnooRepository(
 
     fun observeDeviceStatus(device: SnooDevice): Flow<SnooLiveStatus> {
         return realtimeClient.observeDeviceStatus(
-            serialNumber = device.serialNumber,
-            authProvider = { forceRefresh -> getValidRealtimeAuth(forceRefresh) },
+            device = device,
+            credentialsProvider = { forceRefresh -> getValidCredentials(forceRefresh) },
+            pubnubAuthProvider = { forceRefresh -> getValidRealtimeAuth(forceRefresh) },
         )
     }
 
     suspend fun sendCommand(device: SnooDevice, command: SnooCommand) {
-        val auth = getValidRealtimeAuth(forceRefresh = false)
-        try {
-            realtimeClient.sendCommand(device.serialNumber, command, auth)
-        } catch (e: SnooCommandException) {
-            if (!e.requiresReauth) throw e
-            val refreshedAuth = getValidRealtimeAuth(forceRefresh = true)
-            realtimeClient.sendCommand(device.serialNumber, command, refreshedAuth)
+        val resolvedDevice = if (device.awsIoT == null) {
+            runCatching {
+                fetchDevicesWithAutoRefresh()
+                    .firstOrNull { it.serialNumber == device.serialNumber }
+            }.getOrNull() ?: device
+        } else {
+            device
         }
+
+        realtimeClient.sendCommand(
+            device = resolvedDevice,
+            command = command,
+            credentialsProvider = { forceRefresh -> getValidCredentials(forceRefresh) },
+            pubnubAuthProvider = { forceRefresh -> getValidRealtimeAuth(forceRefresh) },
+        )
     }
 
     suspend fun signOut() {

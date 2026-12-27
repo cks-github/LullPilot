@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.snoo.data.SnooRepository
+import com.example.snoo.model.AwsIoTConfig
 import com.example.snoo.model.RealtimeAuthBundle
 import com.example.snoo.model.SnooCommand
 import com.example.snoo.model.SnooCredentials
@@ -8,6 +9,8 @@ import com.example.snoo.model.SnooDevice
 import com.example.snoo.model.SnooLevel
 import com.example.snoo.model.SnooLiveStatus
 import com.example.snoo.model.StreamConnectionState
+import com.example.snoo.remote.HttpSnooCloudApi
+import com.example.snoo.remote.MqttCodec
 import com.example.snoo.remote.SnooCloudApi
 import com.example.snoo.remote.SnooRealtimeClient
 import com.example.snoo.remote.SnooTelemetryParser
@@ -27,12 +30,14 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.nio.charset.StandardCharsets
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -53,9 +58,11 @@ class SnooProtocolAndViewModelTest {
     @Test
     fun serializeWeaningBaselineWithHoldOnMatchesPythonSnooPayload() {
         val raw = SnooTelemetryParser.serializeCommand(
-            SnooCommand.SetLevel(SnooLevel.WEANING_BASELINE, hold = true),
+            command = SnooCommand.SetLevel(SnooLevel.WEANING_BASELINE, hold = true),
+            timestamp = 17350000000000000L,
         )
         val json = JSONObject(raw)
+        assertEquals(17350000000000000L, json.getLong("ts"))
         assertEquals("go_to_state", json.getString("command"))
         assertEquals("WEANING_BASELINE", json.getString("state"))
         assertEquals("on", json.getString("hold"))
@@ -64,17 +71,144 @@ class SnooProtocolAndViewModelTest {
     @Test
     fun serializeWeaningBaselineWithHoldOffSetsHoldOff() {
         val raw = SnooTelemetryParser.serializeCommand(
-            SnooCommand.SetLevel(SnooLevel.WEANING_BASELINE, hold = false),
+            command = SnooCommand.SetLevel(SnooLevel.WEANING_BASELINE, hold = false),
+            timestamp = 17350000000000001L,
         )
         val json = JSONObject(raw)
+        assertEquals(17350000000000001L, json.getLong("ts"))
         assertEquals("go_to_state", json.getString("command"))
         assertEquals("WEANING_BASELINE", json.getString("state"))
         assertEquals("off", json.getString("hold"))
     }
 
+    @Test
+    fun serializeStopAndSendStatusAndStickyWhiteNoiseMatchPythonSnoo() {
+        val stopJson = JSONObject(SnooTelemetryParser.serializeCommand(SnooCommand.Stop, timestamp = 100L))
+        assertEquals(100L, stopJson.getLong("ts"))
+        assertEquals("go_to_state", stopJson.getString("command"))
+        assertEquals("ONLINE", stopJson.getString("state"))
+        assertEquals("off", stopJson.getString("hold"))
+
+        val statusJson = JSONObject(SnooTelemetryParser.serializeCommand(SnooCommand.SendStatus, timestamp = 200L))
+        assertEquals(200L, statusJson.getLong("ts"))
+        assertEquals("send_status", statusJson.getString("command"))
+
+        val noiseJson = JSONObject(
+            SnooTelemetryParser.serializeCommand(
+                SnooCommand.SetStickyWhiteNoise(enabled = true, timeoutMinutes = 30),
+                timestamp = 300L,
+            ),
+        )
+        assertEquals(300L, noiseJson.getLong("ts"))
+        assertEquals("set_sticky_white_noise", noiseJson.getString("command"))
+        assertEquals("on", noiseJson.getString("state"))
+        assertEquals(30, noiseJson.getInt("timeout_min"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun validateSerialNumberBlocksPathTraversal() {
         SnooTelemetryParser.validateSerialNumber("../admin/other")
+    }
+
+    @Test
+    fun parseDevicesPayloadReadsHdsV11SnooArrayAndAwsIoTConfig() {
+        val body = """
+            {
+              "snoo": [
+                {
+                  "serialNumber": "SNOO987654321",
+                  "name": "Nursery SNOO",
+                  "firmwareVersion": "1.20.4",
+                  "awsIoT": {
+                    "awsRegion": "us-east-1",
+                    "clientEndpoint": "a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com",
+                    "clientReady": true,
+                    "thingName": "snoo-thing-987654321"
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val devices = HttpSnooCloudApi().parseDevicesPayload(body)
+        assertEquals(1, devices.size)
+        val device = devices.first()
+        assertEquals("SNOO987654321", device.serialNumber)
+        assertEquals("Nursery SNOO", device.name)
+        assertEquals("1.20.4", device.firmwareVersion)
+        assertNotNull(device.awsIoT)
+        assertEquals("a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com", device.awsIoT?.clientEndpoint)
+        assertEquals("snoo-thing-987654321", device.awsIoT?.thingName)
+        assertEquals(
+            "snoo-thing-987654321/state_machine/control",
+            SnooTelemetryParser.mqttControlTopic(device.awsIoT!!.thingName),
+        )
+        assertEquals(
+            "snoo-thing-987654321/state_machine/activity_state",
+            SnooTelemetryParser.mqttActivityTopic(device.awsIoT!!.thingName),
+        )
+    }
+
+    @Test
+    fun isTrustedAwsIoTHostAllowsAwsAndHappiestBabyOnly() {
+        assertTrue(HttpSnooCloudApi.isTrustedAwsIoTHost("abc123-ats.iot.us-east-1.amazonaws.com"))
+        assertTrue(HttpSnooCloudApi.isTrustedAwsIoTHost("mqtt.happiestbaby.com"))
+        assertFalse(HttpSnooCloudApi.isTrustedAwsIoTHost("evil.example.com"))
+        assertFalse(HttpSnooCloudApi.isTrustedAwsIoTHost("amazonaws.com.evil.net"))
+        assertFalse(HttpSnooCloudApi.isTrustedAwsIoTHost("https://abc123.iot.us-east-1.amazonaws.com"))
+    }
+
+    @Test
+    fun mqttCodecEncodesV31ConnectAndDecodesFragmentedAndConcatenatedPackets() {
+        val connect = MqttCodec.encodeConnect(
+            clientId = "LullPilot_test",
+            username = "?SDK=iOS&Version=2.40.1",
+            password = null,
+            keepAliveSeconds = 60,
+            cleanSession = true,
+        )
+        // Fixed header: CONNECT (0x10)
+        assertEquals(0x10, connect[0].toInt() and 0xFF)
+        // Protocol name "MQIsdp" (length 6) + level 0x03 + flags 0x82 (username + cleanSession)
+        val protocolName = String(connect, 4, 6, StandardCharsets.UTF_8)
+        assertEquals("MQIsdp", protocolName)
+        assertEquals(0x03, connect[10].toInt() and 0xFF)
+        assertEquals(0x82, connect[11].toInt() and 0xFF)
+
+        val subscribe = MqttCodec.encodeSubscribe(
+            packetId = 7,
+            topicFilter = "thing-1/state_machine/activity_state",
+            qos = 0,
+        )
+        assertEquals(0x82, subscribe[0].toInt() and 0xFF)
+
+        val publishFrame = MqttCodec.encodePublishQos0(
+            topic = "thing-1/state_machine/activity_state",
+            payloadUtf8 = """{"state_machine":{"state":"LEVEL2","hold":"on"}}""",
+        )
+        val connAck = byteArrayOf(0x20, 0x02, 0x00, 0x00)
+        val subAck = byteArrayOf(0x90.toByte(), 0x03, 0x00, 0x07, 0x00)
+        val pingResp = byteArrayOf(0xD0.toByte(), 0x00)
+
+        // Concatenate all four packets and feed in small fragments to exercise stream buffering
+        val combined = connAck + subAck + publishFrame + pingResp
+        val decoder = MqttCodec.StreamDecoder()
+        val decoded = mutableListOf<MqttCodec.Packet>()
+        var idx = 0
+        while (idx < combined.size) {
+            val end = (idx + 5).coerceAtMost(combined.size)
+            decoded.addAll(decoder.feed(combined.copyOfRange(idx, end)))
+            idx = end
+        }
+
+        assertEquals(4, decoded.size)
+        assertEquals(MqttCodec.Packet.ConnAck(0), decoded[0])
+        assertEquals(MqttCodec.Packet.SubAck(7, listOf(0)), decoded[1])
+        val pub = decoded[2] as MqttCodec.Packet.Publish
+        assertEquals("thing-1/state_machine/activity_state", pub.topic)
+        assertEquals(0, pub.qos)
+        assertEquals("""{"state_machine":{"state":"LEVEL2","hold":"on"}}""", pub.payload)
+        assertEquals(MqttCodec.Packet.PingResp, decoded[3])
     }
 
     @Test
@@ -109,10 +243,43 @@ class SnooProtocolAndViewModelTest {
     }
 
     @Test
+    fun parseActivityPayloadFallsBackToTransitionsWhenStateIsPretimeout() {
+        val payload = JSONObject(
+            """
+            {
+              "event_time_ms": 1735000002222,
+              "left_safety_clip": 1,
+              "right_safety_clip": 1,
+              "state_machine": {
+                "state": "PRETIMEOUT",
+                "up_transition": "LEVEL3",
+                "down_transition": "LEVEL1",
+                "hold": "off"
+              }
+            }
+            """.trimIndent(),
+        )
+
+        val status = SnooTelemetryParser.parseActivityPayload(payload, SnooLiveStatus())
+        assertEquals(SnooLevel.LEVEL2, status.activeLevel)
+        assertFalse(status.isHoldEnabled)
+        assertEquals(true, status.areBothClipsEngaged)
+    }
+
+    @Test
     fun viewModelSignInAutoSelectsSingleDeviceAndSendsWeaningCommandWithDefaultHoldOn() = runTest {
         val store = FakeCredentialStore()
         val api = FakeCloudApi(
-            devices = listOf(SnooDevice(serialNumber = "SNOO123456", name = "Nursery SNOO")),
+            devices = listOf(
+                SnooDevice(
+                    serialNumber = "SNOO123456",
+                    name = "Nursery SNOO",
+                    awsIoT = AwsIoTConfig(
+                        clientEndpoint = "a1b2c3-ats.iot.us-east-1.amazonaws.com",
+                        thingName = "thing-snoo123456",
+                    ),
+                ),
+            ),
         )
         val realtime = FakeRealtimeClient()
         val repo = SnooRepository(store, api, realtime)
@@ -135,8 +302,9 @@ class SnooProtocolAndViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, realtime.sentCommands.size)
-        val (serial, cmd) = realtime.sentCommands.first()
-        assertEquals("SNOO123456", serial)
+        val (device, cmd) = realtime.sentCommands.first()
+        assertEquals("SNOO123456", device.serialNumber)
+        assertEquals("thing-snoo123456", device.awsIoT?.thingName)
         assertEquals(SnooCommand.SetLevel(SnooLevel.WEANING_BASELINE, hold = true), cmd)
 
         // Toggle hold OFF and verify next weaning command sends hold=false
@@ -193,7 +361,8 @@ class SnooProtocolAndViewModelTest {
             return SnooCredentials(
                 email = email,
                 password = password,
-                accessToken = "test-token",
+                accessToken = "test-access-token",
+                idToken = "test-id-token",
                 refreshToken = "test-refresh",
                 expiresAtEpochMs = System.currentTimeMillis() + 3_600_000L,
             )
@@ -216,19 +385,21 @@ class SnooProtocolAndViewModelTest {
 
     private class FakeRealtimeClient : SnooRealtimeClient {
         val statusFlow = MutableSharedFlow<SnooLiveStatus>(replay = 1)
-        val sentCommands = mutableListOf<Pair<String, SnooCommand>>()
+        val sentCommands = mutableListOf<Pair<SnooDevice, SnooCommand>>()
 
         override fun observeDeviceStatus(
-            serialNumber: String,
-            authProvider: suspend (Boolean) -> RealtimeAuthBundle,
+            device: SnooDevice,
+            credentialsProvider: suspend (Boolean) -> SnooCredentials,
+            pubnubAuthProvider: suspend (Boolean) -> RealtimeAuthBundle,
         ): Flow<SnooLiveStatus> = statusFlow
 
         override suspend fun sendCommand(
-            serialNumber: String,
+            device: SnooDevice,
             command: SnooCommand,
-            auth: RealtimeAuthBundle,
+            credentialsProvider: suspend (Boolean) -> SnooCredentials,
+            pubnubAuthProvider: suspend (Boolean) -> RealtimeAuthBundle,
         ) {
-            sentCommands.add(serialNumber to command)
+            sentCommands.add(device to command)
         }
     }
 }

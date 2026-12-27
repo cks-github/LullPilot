@@ -394,6 +394,7 @@ class SnooViewModel(
                 val nextHold = when (command) {
                     is SnooCommand.SetLevel -> command.hold
                     SnooCommand.Stop -> false
+                    SnooCommand.SendStatus -> _uiState.value.liveStatus.isHoldEnabled
                     is SnooCommand.SetStickyWhiteNoise -> _uiState.value.liveStatus.isHoldEnabled
                 }
                 _uiState.update { state ->

@@ -101,16 +101,25 @@ sealed interface SnooCommand {
 
     data object Stop : SnooCommand
 
+    data object SendStatus : SnooCommand
+
     data class SetStickyWhiteNoise(
         val enabled: Boolean,
+        val timeoutMinutes: Int = 15,
     ) : SnooCommand
 }
+
+data class AwsIoTConfig(
+    val clientEndpoint: String,
+    val thingName: String,
+)
 
 data class SnooDevice(
     val serialNumber: String,
     val name: String,
     val firmwareVersion: String? = null,
     val serviceStatus: String? = null,
+    val awsIoT: AwsIoTConfig? = null,
 )
 
 data class SnooCredentials(
@@ -122,7 +131,7 @@ data class SnooCredentials(
     val expiresAtEpochMs: Long = 0L,
 ) {
     val activeBearerToken: String?
-        get() = accessToken?.takeIf { it.isNotBlank() } ?: idToken?.takeIf { it.isNotBlank() }
+        get() = idToken?.takeIf { it.isNotBlank() } ?: accessToken?.takeIf { it.isNotBlank() }
 
     fun isTokenFresh(nowMs: Long = System.currentTimeMillis()): Boolean {
         return activeBearerToken != null && expiresAtEpochMs > nowMs + 60_000L
@@ -136,7 +145,7 @@ data class RealtimeAuthBundle(
     val publishKey: String,
     val subscribeKey: String,
     val mqttHost: String? = null,
-    val mqttPort: Int = 8883,
+    val mqttPort: Int = 443,
 )
 
 enum class StreamConnectionState {

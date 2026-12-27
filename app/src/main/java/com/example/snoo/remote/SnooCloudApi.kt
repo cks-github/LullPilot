@@ -1,5 +1,6 @@
 package com.example.snoo.remote
 
+import com.example.snoo.model.AwsIoTConfig
 import com.example.snoo.model.RealtimeAuthBundle
 import com.example.snoo.model.SnooCredentials
 import com.example.snoo.model.SnooDevice
@@ -246,6 +247,7 @@ class HttpSnooCloudApi(
                         .get()
                         .header("Authorization", "Bearer $token")
                         .header("Accept", "application/json")
+                        .header("Accept-Language", "US")
                         .header("User-Agent", MOBILE_USER_AGENT)
                         .build()
 
@@ -320,9 +322,17 @@ class HttpSnooCloudApi(
             }
 
             val bodyJson = JSONObject().apply {
+                put("advertiserId", "")
                 put("appVersion", "1.8.7")
+                put("device", "panther")
+                put("deviceHasGSM", true)
+                put("locale", "en")
                 put("os", "Android")
+                put("osVersion", "14")
                 put("platform", "Android")
+                put("timeZone", "America/New_York")
+                put("userCountry", "US")
+                put("vendorId", "eyqurgwYQSqmnExnzyiLO5")
             }
             val bodyBytes = bodyJson.toString().toByteArray(StandardCharsets.UTF_8)
 
@@ -337,6 +347,7 @@ class HttpSnooCloudApi(
                         .post(bodyBytes.toRequestBody(MEDIA_TYPE_JSON))
                         .header("Authorization", "Bearer $token")
                         .header("Accept", "application/json")
+                        .header("Accept-Language", "US")
                         .header("User-Agent", MOBILE_USER_AGENT)
                         .build()
 
@@ -373,9 +384,10 @@ class HttpSnooCloudApi(
         }
 
     private fun candidateBearerTokens(credentials: SnooCredentials): List<String> {
+        // Happiest Baby /hds/me/v11/devices and /us/me/v10/pubnub/authorize authenticate with Cognito IdToken
         return listOfNotNull(
-            credentials.accessToken?.takeIf { it.isNotBlank() },
             credentials.idToken?.takeIf { it.isNotBlank() },
+            credentials.accessToken?.takeIf { it.isNotBlank() },
         ).distinct()
     }
 
@@ -414,8 +426,8 @@ class HttpSnooCloudApi(
             trimmed.startsWith("[") -> JSONArray(trimmed)
             trimmed.startsWith("{") -> {
                 val obj = JSONObject(trimmed)
-                obj.optJSONArray("devices")
-                    ?: obj.optJSONArray("snoo")
+                obj.optJSONArray("snoo")
+                    ?: obj.optJSONArray("devices")
                     ?: obj.optJSONArray("items")
                     ?: JSONArray()
             }
@@ -431,11 +443,29 @@ class HttpSnooCloudApi(
                 ?: continue
             val rawName = item.optString("name").takeIf { it.isNotBlank() }
                 ?: item.optString("babyName").takeIf { it.isNotBlank() }
+                ?: item.optString("deviceName").takeIf { it.isNotBlank() }
                 ?: "SNOO ${serial.takeLast(4)}"
             val firmware = item.optString("firmwareVersion").takeIf { it.isNotBlank() }
                 ?: item.optString("firmware").takeIf { it.isNotBlank() }
             val serviceStatus = item.optString("serviceStatus").takeIf { it.isNotBlank() }
                 ?: item.optString("status").takeIf { it.isNotBlank() }
+
+            val awsIoTObj = item.optJSONObject("awsIoT")
+                ?: item.optJSONObject("aws_iot")
+                ?: item.optJSONObject("awsIot")
+            val clientEndpoint = awsIoTObj?.optString("clientEndpoint")?.takeIf { it.isNotBlank() }
+                ?: awsIoTObj?.optString("client_endpoint")?.takeIf { it.isNotBlank() }
+                ?: awsIoTObj?.optString("endpoint")?.takeIf { it.isNotBlank() }
+            val thingName = awsIoTObj?.optString("thingName")?.takeIf { it.isNotBlank() }
+                ?: awsIoTObj?.optString("thing_name")?.takeIf { it.isNotBlank() }
+            val awsIoT = if (clientEndpoint != null && thingName != null) {
+                AwsIoTConfig(
+                    clientEndpoint = clientEndpoint.trim(),
+                    thingName = thingName.trim(),
+                )
+            } else {
+                null
+            }
 
             devices.add(
                 SnooDevice(
@@ -443,6 +473,7 @@ class HttpSnooCloudApi(
                     name = rawName.trim(),
                     firmwareVersion = firmware,
                     serviceStatus = serviceStatus,
+                    awsIoT = awsIoT,
                 ),
             )
         }
@@ -521,6 +552,7 @@ class HttpSnooCloudApi(
         const val MOBILE_USER_AGENT = "okhttp/4.12.0"
 
         val DEVICE_ENDPOINTS = listOf(
+            "$HB_BASE_URL/hds/me/v11/devices",
             "$HB_BASE_URL/ds/me/v10/devices",
             "$HB_BASE_URL/us/me/v10/devices",
             "$LEGACY_HB_BASE_URL/ds/me/devices",
@@ -532,8 +564,8 @@ class HttpSnooCloudApi(
             "$LEGACY_HB_BASE_URL/us/me/v10/pubnub/authorize",
         )
 
-        const val DEFAULT_PUBNUB_PUB_KEY = "pub-c-62235449-5e72-4a2b-8d5c-5d65a9bc4c4e"
-        const val DEFAULT_PUBNUB_SUB_KEY = "sub-c-d6121426-8454-11e6-8583-0619f8945a4f"
+        const val DEFAULT_PUBNUB_PUB_KEY = "pub-c-699074b0-7664-4be2-abf8-dcbb9b6cd2bf"
+        const val DEFAULT_PUBNUB_SUB_KEY = "sub-c-97bade2a-483d-11e6-8b3b-02ee2ddab7fe"
 
         val ALLOWED_HOSTS = setOf(
             "cognito-idp.us-east-1.amazonaws.com",
@@ -542,6 +574,15 @@ class HttpSnooCloudApi(
             "happiestbaby.pubnubapi.com",
             "ps.pndsn.com",
         )
+
+        private val HOST_LABEL_REGEX = Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$")
+
+        fun isTrustedAwsIoTHost(host: String): Boolean {
+            val normalized = host.trim().lowercase()
+            if (!HOST_LABEL_REGEX.matches(normalized)) return false
+            return normalized.endsWith(".amazonaws.com") ||
+                normalized.endsWith(".happiestbaby.com")
+        }
 
         private val MEDIA_TYPE_JSON = "application/json; charset=UTF-8".toMediaType()
         private val MEDIA_TYPE_AMZ_JSON = "application/x-amz-json-1.1".toMediaType()

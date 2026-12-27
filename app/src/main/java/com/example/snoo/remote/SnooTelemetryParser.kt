@@ -20,6 +20,7 @@ data class SubscribeBatch(
 object SnooTelemetryParser {
 
     private val SERIAL_PATTERN = Regex("^[A-Za-z0-9_-]{4,64}$")
+    private val THING_NAME_PATTERN = Regex("^[A-Za-z0-9_.:-]{2,128}$")
 
     fun validateSerialNumber(serialNumber: String): String {
         val clean = serialNumber.trim()
@@ -29,18 +30,38 @@ object SnooTelemetryParser {
         return clean
     }
 
+    fun validateThingName(thingName: String): String {
+        val clean = thingName.trim()
+        require(THING_NAME_PATTERN.matches(clean) && !clean.contains("..")) {
+            "Invalid SNOO AWS IoT thing name."
+        }
+        return clean
+    }
+
+    fun mqttActivityTopic(thingName: String): String =
+        "${validateThingName(thingName)}/state_machine/activity_state"
+
+    fun mqttControlTopic(thingName: String): String =
+        "${validateThingName(thingName)}/state_machine/control"
+
     fun activityChannel(serialNumber: String): String =
         "ActivityState.${validateSerialNumber(serialNumber)}"
 
     fun commandChannel(serialNumber: String): String =
         "ControlCommand.${validateSerialNumber(serialNumber)}"
 
+    fun currentSnooTimestamp(): Long = System.currentTimeMillis() * 10_000L
+
     /**
      * Produces the exact JSON command payload expected by the SNOO cloud/bassinet
-     * state machine (mirroring `python-snoo` `set_level` / `weaning_baseline`).
+     * state machine (matching `python-snoo`'s `send_command` / `set_level` / `stop_snoo`).
      */
-    fun serializeCommand(command: SnooCommand): String {
+    fun serializeCommand(
+        command: SnooCommand,
+        timestamp: Long = currentSnooTimestamp(),
+    ): String {
         val json = JSONObject()
+        json.put("ts", timestamp)
         when (command) {
             is SnooCommand.SetLevel -> {
                 json.put("command", "go_to_state")
@@ -52,9 +73,13 @@ object SnooTelemetryParser {
                 json.put("state", SnooLevel.STANDBY.wireValue)
                 json.put("hold", "off")
             }
+            SnooCommand.SendStatus -> {
+                json.put("command", "send_status")
+            }
             is SnooCommand.SetStickyWhiteNoise -> {
                 json.put("command", "set_sticky_white_noise")
-                json.put("value", command.enabled)
+                json.put("state", if (command.enabled) "on" else "off")
+                json.put("timeout_min", command.timeoutMinutes)
             }
         }
         return json.toString()
@@ -112,10 +137,16 @@ object SnooTelemetryParser {
             ?: payload.optString("state").takeIf { it.isNotBlank() }
             ?: stateMachine.optString("level").takeIf { it.isNotBlank() }
 
-        val parsedLevel = if (rawState != null) {
-            SnooLevel.fromWireValue(rawState)
-        } else {
-            currentStatus.activeLevel
+        val parsedLevel = when {
+            rawState != null -> {
+                val direct = SnooLevel.fromWireValue(rawState)
+                if (direct != SnooLevel.UNKNOWN) {
+                    direct
+                } else {
+                    inferLevelFromTransitions(stateMachine) ?: currentStatus.activeLevel
+                }
+            }
+            else -> inferLevelFromTransitions(stateMachine) ?: currentStatus.activeLevel
         }
 
         val parsedHold = parseBooleanLike(stateMachine, "hold")
@@ -146,6 +177,20 @@ object SnooTelemetryParser {
             lastUpdatedEpochMs = eventTimeMs,
             lastErrorMessage = null,
         )
+    }
+
+    private fun inferLevelFromTransitions(stateMachine: JSONObject): SnooLevel? {
+        val up = stateMachine.optString("up_transition").trim().uppercase()
+        val down = stateMachine.optString("down_transition").trim().uppercase()
+        return when {
+            up == "NONE" && down == "NONE" -> SnooLevel.STANDBY
+            up == "LEVEL1" -> SnooLevel.BASELINE
+            up == "LEVEL2" -> SnooLevel.LEVEL1
+            up == "LEVEL3" -> SnooLevel.LEVEL2
+            up == "LEVEL4" -> SnooLevel.LEVEL3
+            down == "LEVEL3" -> SnooLevel.LEVEL4
+            else -> null
+        }
     }
 
     private fun parseBooleanLike(obj: JSONObject, key: String): Boolean? {
