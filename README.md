@@ -91,7 +91,7 @@ Run the local JVM and Robolectric unit test suite:
 ./gradlew :app:testDebugUnitTest
 ```
 
-### 4. Building a signed release (optional)
+### 4. Building a signed release locally (optional)
 
 Release builds read upload keystore credentials from environment variables:
 
@@ -103,6 +103,23 @@ export KEY_PASSWORD="your-key-password"
 ./gradlew assembleRelease   # APK
 ./gradlew bundleRelease     # Android App Bundle (.aab)
 ```
+
+### 5. Automated GitHub Releases (GitHub Actions)
+
+This repository includes `.github/workflows/release.yml`, which automatically runs unit tests, builds the APK, and creates a GitHub Release with the compiled APK attached.
+
+**Trigger a release in either of two ways:**
+- **GitHub UI (no CLI needed):** Go to your repository's **Actions** tab → **Release Android APK** → **Run workflow**, enter a version tag such as `v1.0.0`, and click **Run workflow**.
+- **Git tag push:**
+  ```bash
+  git tag v1.0.0
+  git push origin v1.0.0
+  ```
+
+By default, the workflow builds an installable debug-signed APK (reusing `debug.keystore.base64` when present so updates install cleanly over existing builds). To publish a release-signed APK automatically instead, add three repository secrets under **Settings → Secrets and variables → Actions**:
+- `SIGNING_KEYSTORE_BASE64` (base64-encoded `.jks` file with alias `upload`)
+- `STORE_PASSWORD`
+- `KEY_PASSWORD`
 
 ---
 
