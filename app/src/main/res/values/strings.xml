@@ -1,0 +1,107 @@
+<resources>
+    <string name="app_name">LullPilot</string>
+
+    <!-- Sign-In Screen -->
+    <string name="sign_in_title">LullPilot</string>
+    <string name="sign_in_subtitle">Connect your Happiest Baby SNOO cloud account to monitor and control your bassinet.</string>
+    <string name="sign_in_hero_content_description">Calm nursery illustration with a smart bassinet under moonlight</string>
+    <string name="sign_in_email_label">SNOO Account Email</string>
+    <string name="sign_in_email_placeholder">parent@example.com</string>
+    <string name="sign_in_password_label">Password</string>
+    <string name="sign_in_password_placeholder">Enter account password</string>
+    <string name="sign_in_show_password">Show password</string>
+    <string name="sign_in_hide_password">Hide password</string>
+    <string name="sign_in_button">Sign In &amp; Connect</string>
+    <string name="sign_in_update_button">Save &amp; Reconnect</string>
+    <string name="sign_in_cancel_button">Cancel</string>
+    <string name="sign_in_security_note">Credentials are encrypted on this device using Android Keystore and sent only to Happiest Baby servers.</string>
+    <string name="sign_in_error_invalid_email">Please enter a valid email address.</string>
+    <string name="sign_in_error_empty_password">Please enter your SNOO account password.</string>
+
+    <!-- Dashboard Top Bar & Device Selection -->
+    <string name="dashboard_device_selector_cd">Switch connected SNOO bassinet</string>
+    <string name="dashboard_account_settings_cd">Account and connection settings</string>
+    <string name="dashboard_no_device_selected">Select a bassinet</string>
+    <string name="dashboard_serial_prefix">SN %1$s</string>
+
+    <!-- Live Status Card -->
+    <string name="status_live_label">Live Status</string>
+    <string name="status_connected">Live</string>
+    <string name="status_connecting">Connecting</string>
+    <string name="status_reconnecting">Reconnecting</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_error">Connection Issue</string>
+    <string name="status_hold_locked">Hold Locked</string>
+    <string name="status_hold_auto">Auto-Respond</string>
+    <string name="status_clips_secured">Clips Engaged</string>
+    <string name="status_clips_unclipped">Clip Unsecured</string>
+    <string name="status_clips_unknown">Clips Unknown</string>
+    <string name="status_updated_just_now">Updated just now</string>
+    <string name="status_updated_at">Updated %1$s</string>
+    <string name="status_awaiting_telemetry">Listening for live bassinet telemetry…</string>
+    <string name="status_reconnect_button">Reconnect</string>
+
+    <!-- Bassinet Levels -->
+    <string name="level_standby">Standby</string>
+    <string name="level_weaning_baseline">Weaning Baseline</string>
+    <string name="level_baseline">Baseline</string>
+    <string name="level_1">Level 1</string>
+    <string name="level_2">Level 2</string>
+    <string name="level_3">Level 3</string>
+    <string name="level_4">Level 4</string>
+    <string name="level_unknown">Waiting for Status</string>
+
+    <string name="level_desc_standby">Bassinet idle and ready</string>
+    <string name="level_desc_weaning_baseline">Calm white noise with motion off</string>
+    <string name="level_desc_baseline">Gentle baseline motion &amp; sound</string>
+    <string name="level_desc_soothing">Active soothing level %1$d</string>
+
+    <!-- Weaning Mode Control Card -->
+    <string name="weaning_card_eyebrow">PRIMARY CONTROL</string>
+    <string name="weaning_card_title">Weaning Mode</string>
+    <string name="weaning_card_description">Sets the bassinet to Weaning Baseline (sound without motion) to help transition toward crib sleep.</string>
+    <string name="weaning_hold_title">Hold (Lock Level)</string>
+    <string name="weaning_hold_subtitle_on">Keeps the bassinet locked on the chosen level</string>
+    <string name="weaning_hold_subtitle_off">Allows automatic soothing escalation if crying is detected</string>
+    <string name="weaning_enable_button">Enable Weaning Mode</string>
+    <string name="weaning_active_button">Weaning Mode Active — Resend</string>
+    <string name="weaning_sending">Sending Weaning Command…</string>
+
+    <!-- Basic Level Controls -->
+    <string name="levels_section_title">Soothing Levels</string>
+    <string name="levels_section_subtitle">Adjust motion &amp; white noise directly</string>
+    <string name="levels_stop_label">Stop</string>
+
+    <!-- Empty & Error States -->
+    <string name="empty_devices_title">No SNOO Bassinets Found</string>
+    <string name="empty_devices_body">We signed into your account, but no connected SNOO devices were returned. Verify your bassinet is paired in the Happiest Baby app, then refresh.</string>
+    <string name="action_refresh_devices">Refresh Devices</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_update_credentials">Update Login</string>
+    <string name="action_dismiss">Dismiss</string>
+
+    <!-- Device Picker Sheet -->
+    <string name="device_picker_title">Select Bassinet</string>
+    <string name="device_picker_subtitle">Choose which SNOO on your account to control.</string>
+    <string name="device_picker_active_badge">Active</string>
+
+    <!-- Account & Connection Sheet -->
+    <string name="account_sheet_title">Account &amp; Connection</string>
+    <string name="account_signed_in_as">Signed in as</string>
+    <string name="account_active_device">Active bassinet</string>
+    <string name="account_refresh_devices">Refresh Device List</string>
+    <string name="account_reconnect_stream">Reconnect Live Stream</string>
+    <string name="account_update_credentials">Update Credentials</string>
+    <string name="account_sign_out">Sign Out &amp; Clear Credentials</string>
+    <string name="account_sign_out_confirm_title">Sign Out of LullPilot?</string>
+    <string name="account_sign_out_confirm_body">This will disconnect the live bassinet stream and permanently remove your saved SNOO credentials from this device.</string>
+    <string name="account_sign_out_confirm_button">Sign Out</string>
+
+    <!-- Feedback Messages -->
+    <string name="feedback_weaning_sent">Weaning Mode sent (%1$s)</string>
+    <string name="feedback_level_sent">%1$s command sent (%2$s)</string>
+    <string name="feedback_stop_sent">Stop command sent</string>
+    <string name="feedback_hold_on">Hold ON</string>
+    <string name="feedback_hold_off">Hold OFF</string>
+    <string name="feedback_devices_refreshed">Found %1$d connected bassinet(s)</string>
+</resources>
