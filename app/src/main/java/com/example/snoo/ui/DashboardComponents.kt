@@ -268,6 +268,15 @@ fun LiveStatusHeroCard(
                             },
                         )
                     }
+
+                    if (liveStatus.stickyWhiteNoise == true) {
+                        StatusInfoBadge(
+                            icon = Icons.Outlined.GraphicEq,
+                            text = stringResource(R.string.status_sleepytime_sounds_on),
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                    }
                 }
 
                 // Footer: Timestamp or reconnect prompt
@@ -602,11 +611,12 @@ fun WeaningModeCard(
 fun BasicLevelsCard(
     activeLevel: SnooLevel,
     inFlightLevel: SnooLevel?,
+    isAnyCommandInFlight: Boolean = inFlightLevel != null,
     onSelectLevel: (SnooLevel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val rows = SnooLevel.basicControlLevels.chunked(3)
-    val isAnyInFlight = inFlightLevel != null
+    val isAnyInFlight = isAnyCommandInFlight
 
     Surface(
         shape = RoundedCornerShape(28.dp),

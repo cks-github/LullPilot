@@ -18,6 +18,7 @@ data class RestoredSession(
     val devices: List<SnooDevice>,
     val selectedSerial: String?,
     val holdEnabled: Boolean,
+    val sleepytimeTimeoutMinutes: Int = 15,
 )
 
 /**
@@ -50,6 +51,13 @@ class SnooRepository(
         credentialStore.saveHoldPreference(enabled)
     }
 
+    suspend fun loadSleepytimeTimeoutMinutes(): Int =
+        credentialStore.loadSleepytimeTimeoutMinutes()
+
+    suspend fun saveSleepytimeTimeoutMinutes(minutes: Int) {
+        credentialStore.saveSleepytimeTimeoutMinutes(minutes)
+    }
+
     /**
      * Authenticates with the SNOO cloud, persists encrypted credentials locally,
      * and loads all connected SNOO bassinets on the account.
@@ -79,6 +87,7 @@ class SnooRepository(
             devices = devices,
             selectedSerial = resolvedSerial,
             holdEnabled = credentialStore.loadHoldPreference(),
+            sleepytimeTimeoutMinutes = credentialStore.loadSleepytimeTimeoutMinutes(),
         )
     }
 
@@ -105,6 +114,7 @@ class SnooRepository(
             devices = devices,
             selectedSerial = resolvedSerial,
             holdEnabled = credentialStore.loadHoldPreference(),
+            sleepytimeTimeoutMinutes = credentialStore.loadSleepytimeTimeoutMinutes(),
         )
     }
 

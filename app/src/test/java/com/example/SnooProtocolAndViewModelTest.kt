@@ -317,6 +317,26 @@ class SnooProtocolAndViewModelTest {
             realtime.sentCommands.last().second,
         )
 
+        // Adjust Sleepytime Sounds timer and start/stop it
+        vm.setSleepytimeTimeoutMinutes(45)
+        vm.setSleepytimeSounds(true)
+        advanceUntilIdle()
+        assertEquals(45, vm.uiState.value.sleepytimeTimeoutMinutes)
+        assertEquals(45, store.sleepytimeTimeoutMinutes)
+        assertEquals(true, vm.uiState.value.liveStatus.stickyWhiteNoise)
+        assertEquals(
+            SnooCommand.SetStickyWhiteNoise(enabled = true, timeoutMinutes = 45),
+            realtime.sentCommands.last().second,
+        )
+
+        vm.setSleepytimeSounds(false)
+        advanceUntilIdle()
+        assertEquals(false, vm.uiState.value.liveStatus.stickyWhiteNoise)
+        assertEquals(
+            SnooCommand.SetStickyWhiteNoise(enabled = false, timeoutMinutes = 45),
+            realtime.sentCommands.last().second,
+        )
+
         // Sign out clears stored credentials and returns to SignIn
         vm.confirmSignOut()
         advanceUntilIdle()
@@ -324,10 +344,20 @@ class SnooProtocolAndViewModelTest {
         assertTrue(vm.uiState.value.screen is AppScreen.SignIn)
     }
 
+    @Test
+    fun sleepytimeTimeoutNormalizationClampsAndSnapsToFiveMinuteSteps() {
+        assertEquals(5, com.example.snoo.storage.SecureCredentialStore.normalizeSleepytimeTimeoutMinutes(0))
+        assertEquals(5, com.example.snoo.storage.SecureCredentialStore.normalizeSleepytimeTimeoutMinutes(3))
+        assertEquals(15, com.example.snoo.storage.SecureCredentialStore.normalizeSleepytimeTimeoutMinutes(15))
+        assertEquals(20, com.example.snoo.storage.SecureCredentialStore.normalizeSleepytimeTimeoutMinutes(18))
+        assertEquals(180, com.example.snoo.storage.SecureCredentialStore.normalizeSleepytimeTimeoutMinutes(250))
+    }
+
     private class FakeCredentialStore : CredentialStore {
         var savedCredentials: SnooCredentials? = null
         var selectedSerial: String? = null
         var holdPref: Boolean = true
+        var sleepytimeTimeoutMinutes: Int = 15
 
         override suspend fun saveCredentials(credentials: SnooCredentials) {
             savedCredentials = credentials
@@ -347,10 +377,17 @@ class SnooProtocolAndViewModelTest {
 
         override suspend fun loadHoldPreference(): Boolean = holdPref
 
+        override suspend fun saveSleepytimeTimeoutMinutes(minutes: Int) {
+            sleepytimeTimeoutMinutes = minutes
+        }
+
+        override suspend fun loadSleepytimeTimeoutMinutes(): Int = sleepytimeTimeoutMinutes
+
         override suspend fun clearAll() {
             savedCredentials = null
             selectedSerial = null
             holdPref = true
+            sleepytimeTimeoutMinutes = 15
         }
     }
 

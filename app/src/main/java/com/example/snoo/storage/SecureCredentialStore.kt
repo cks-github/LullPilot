@@ -8,6 +8,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -107,6 +108,8 @@ interface CredentialStore {
     suspend fun loadSelectedDeviceSerial(): String?
     suspend fun saveHoldPreference(enabled: Boolean)
     suspend fun loadHoldPreference(): Boolean
+    suspend fun saveSleepytimeTimeoutMinutes(minutes: Int)
+    suspend fun loadSleepytimeTimeoutMinutes(): Int
     suspend fun clearAll()
 }
 
@@ -186,6 +189,19 @@ class SecureCredentialStore(
         return dataStore.data.first()[KEY_HOLD_ENABLED] ?: true
     }
 
+    override suspend fun saveSleepytimeTimeoutMinutes(minutes: Int) {
+        val normalized = normalizeSleepytimeTimeoutMinutes(minutes)
+        dataStore.edit { prefs ->
+            prefs[KEY_SLEEPYTIME_TIMEOUT_MINUTES] = normalized
+        }
+    }
+
+    override suspend fun loadSleepytimeTimeoutMinutes(): Int {
+        val stored = dataStore.data.first()[KEY_SLEEPYTIME_TIMEOUT_MINUTES]
+            ?: DEFAULT_SLEEPYTIME_TIMEOUT_MINUTES
+        return normalizeSleepytimeTimeoutMinutes(stored)
+    }
+
     override suspend fun clearAll() {
         cryptoMutex.withLock {
             dataStore.edit { it.clear() }
@@ -193,6 +209,24 @@ class SecureCredentialStore(
     }
 
     companion object {
+        const val MIN_SLEEPYTIME_TIMEOUT_MINUTES = 5
+        const val MAX_SLEEPYTIME_TIMEOUT_MINUTES = 180
+        const val SLEEPYTIME_TIMEOUT_STEP_MINUTES = 5
+        const val DEFAULT_SLEEPYTIME_TIMEOUT_MINUTES = 15
+
+        fun normalizeSleepytimeTimeoutMinutes(minutes: Int): Int {
+            val clamped = minutes.coerceIn(
+                MIN_SLEEPYTIME_TIMEOUT_MINUTES,
+                MAX_SLEEPYTIME_TIMEOUT_MINUTES,
+            )
+            val steps = (clamped + SLEEPYTIME_TIMEOUT_STEP_MINUTES / 2) /
+                SLEEPYTIME_TIMEOUT_STEP_MINUTES
+            return (steps * SLEEPYTIME_TIMEOUT_STEP_MINUTES).coerceIn(
+                MIN_SLEEPYTIME_TIMEOUT_MINUTES,
+                MAX_SLEEPYTIME_TIMEOUT_MINUTES,
+            )
+        }
+
         private val KEY_ENC_EMAIL = stringPreferencesKey("enc_email")
         private val KEY_ENC_PASSWORD = stringPreferencesKey("enc_password")
         private val KEY_ENC_ACCESS_TOKEN = stringPreferencesKey("enc_access_token")
@@ -202,5 +236,6 @@ class SecureCredentialStore(
         private val KEY_SELECTED_SERIAL = stringPreferencesKey("selected_device_serial")
         private val KEY_SELECTED_NAME = stringPreferencesKey("selected_device_name")
         private val KEY_HOLD_ENABLED = booleanPreferencesKey("hold_enabled_default")
+        private val KEY_SLEEPYTIME_TIMEOUT_MINUTES = intPreferencesKey("sleepytime_timeout_minutes")
     }
 }

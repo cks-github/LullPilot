@@ -62,6 +62,9 @@ fun DashboardScreen(
     onHoldChanged: (Boolean) -> Unit,
     onEnableWeaningMode: () -> Unit,
     onSelectBasicLevel: (SnooLevel) -> Unit,
+    onSleepytimeTimeoutChanged: (Int) -> Unit,
+    onStartSleepytimeSounds: () -> Unit,
+    onStopSleepytimeSounds: () -> Unit,
     onOpenAccountSheet: () -> Unit,
     onDismissAccountSheet: () -> Unit,
     onOpenUpdateCredentials: () -> Unit,
@@ -91,6 +94,14 @@ fun DashboardScreen(
                 context.getString(R.string.feedback_level_sent, levelLabel, holdLabel)
             }
             SnackbarFeedback.StopSent -> context.getString(R.string.feedback_stop_sent)
+            is SnackbarFeedback.SleepytimeSoundsSent -> {
+                if (feedback.enabled) {
+                    val durationLabel = formatSleepytimeDuration(context, feedback.timeoutMinutes)
+                    context.getString(R.string.feedback_sleepytime_started, durationLabel)
+                } else {
+                    context.getString(R.string.feedback_sleepytime_stopped)
+                }
+            }
             is SnackbarFeedback.DevicesRefreshed ->
                 context.getString(R.string.feedback_devices_refreshed, feedback.count)
         }
@@ -191,12 +202,25 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(20.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
-                            LiveStatusHeroCard(
-                                device = selectedDevice,
-                                liveStatus = uiState.liveStatus,
-                                onReconnect = onReconnectStream,
+                            Column(
                                 modifier = Modifier.weight(1f),
-                            )
+                                verticalArrangement = Arrangement.spacedBy(18.dp),
+                            ) {
+                                LiveStatusHeroCard(
+                                    device = selectedDevice,
+                                    liveStatus = uiState.liveStatus,
+                                    onReconnect = onReconnectStream,
+                                )
+                                SleepytimeSoundsCard(
+                                    isPlaying = uiState.liveStatus.stickyWhiteNoise == true,
+                                    timeoutMinutes = uiState.sleepytimeTimeoutMinutes,
+                                    isSending = uiState.isSendingSleepytimeSounds,
+                                    isAnyCommandInFlight = uiState.isAnyCommandInFlight,
+                                    onTimeoutChanged = onSleepytimeTimeoutChanged,
+                                    onStartOrUpdate = onStartSleepytimeSounds,
+                                    onStop = onStopSleepytimeSounds,
+                                )
+                            }
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -205,13 +229,14 @@ fun DashboardScreen(
                                     holdEnabled = uiState.holdEnabled,
                                     isWeaningActive = uiState.liveStatus.activeLevel == SnooLevel.WEANING_BASELINE,
                                     isSendingWeaning = uiState.inFlightCommandLevel == SnooLevel.WEANING_BASELINE,
-                                    isAnyCommandInFlight = uiState.inFlightCommandLevel != null,
+                                    isAnyCommandInFlight = uiState.isAnyCommandInFlight,
                                     onHoldChanged = onHoldChanged,
                                     onEnableWeaning = onEnableWeaningMode,
                                 )
                                 BasicLevelsCard(
                                     activeLevel = uiState.liveStatus.activeLevel,
                                     inFlightLevel = uiState.inFlightCommandLevel,
+                                    isAnyCommandInFlight = uiState.isAnyCommandInFlight,
                                     onSelectLevel = onSelectBasicLevel,
                                 )
                             }
@@ -228,14 +253,24 @@ fun DashboardScreen(
                             holdEnabled = uiState.holdEnabled,
                             isWeaningActive = uiState.liveStatus.activeLevel == SnooLevel.WEANING_BASELINE,
                             isSendingWeaning = uiState.inFlightCommandLevel == SnooLevel.WEANING_BASELINE,
-                            isAnyCommandInFlight = uiState.inFlightCommandLevel != null,
+                            isAnyCommandInFlight = uiState.isAnyCommandInFlight,
                             onHoldChanged = onHoldChanged,
                             onEnableWeaning = onEnableWeaningMode,
                         )
                         BasicLevelsCard(
                             activeLevel = uiState.liveStatus.activeLevel,
                             inFlightLevel = uiState.inFlightCommandLevel,
+                            isAnyCommandInFlight = uiState.isAnyCommandInFlight,
                             onSelectLevel = onSelectBasicLevel,
+                        )
+                        SleepytimeSoundsCard(
+                            isPlaying = uiState.liveStatus.stickyWhiteNoise == true,
+                            timeoutMinutes = uiState.sleepytimeTimeoutMinutes,
+                            isSending = uiState.isSendingSleepytimeSounds,
+                            isAnyCommandInFlight = uiState.isAnyCommandInFlight,
+                            onTimeoutChanged = onSleepytimeTimeoutChanged,
+                            onStartOrUpdate = onStartSleepytimeSounds,
+                            onStop = onStopSleepytimeSounds,
                         )
                     }
                 }

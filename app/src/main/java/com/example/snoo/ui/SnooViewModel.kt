@@ -34,6 +34,7 @@ sealed interface SnackbarFeedback {
     data class WeaningSent(val holdEnabled: Boolean) : SnackbarFeedback
     data class LevelSent(val level: SnooLevel, val holdEnabled: Boolean) : SnackbarFeedback
     data object StopSent : SnackbarFeedback
+    data class SleepytimeSoundsSent(val enabled: Boolean, val timeoutMinutes: Int) : SnackbarFeedback
     data class DevicesRefreshed(val count: Int) : SnackbarFeedback
 }
 
@@ -50,13 +51,18 @@ data class SnooUiState(
     val isRefreshingDevices: Boolean = false,
     val liveStatus: SnooLiveStatus = SnooLiveStatus(),
     val holdEnabled: Boolean = true,
+    val sleepytimeTimeoutMinutes: Int = 15,
     val inFlightCommandLevel: SnooLevel? = null,
+    val isSendingSleepytimeSounds: Boolean = false,
     val showDevicePicker: Boolean = false,
     val showAccountSheet: Boolean = false,
     val showSignOutDialog: Boolean = false,
     val bannerError: BannerError? = null,
     val snackbarFeedback: SnackbarFeedback? = null,
-)
+) {
+    val isAnyCommandInFlight: Boolean
+        get() = inFlightCommandLevel != null || isSendingSleepytimeSounds
+}
 
 class SnooViewModel(
     private val repository: SnooRepository,
@@ -74,12 +80,14 @@ class SnooViewModel(
     private fun restoreSavedSession() {
         viewModelScope.launch {
             val savedHold = repository.loadHoldPreference()
+            val savedSleepytimeTimeout = repository.loadSleepytimeTimeoutMinutes()
             val savedEmail = repository.getSavedEmail()
             if (savedEmail == null) {
                 _uiState.update {
                     it.copy(
                         screen = AppScreen.SignIn(isUpdatingCredentials = false),
                         holdEnabled = savedHold,
+                        sleepytimeTimeoutMinutes = savedSleepytimeTimeout,
                     )
                 }
                 return@launch
@@ -90,6 +98,7 @@ class SnooViewModel(
                     signedInEmail = savedEmail,
                     emailInput = savedEmail,
                     holdEnabled = savedHold,
+                    sleepytimeTimeoutMinutes = savedSleepytimeTimeout,
                 )
             }
 
@@ -110,6 +119,7 @@ class SnooViewModel(
                         devices = restored.devices,
                         selectedDevice = selected,
                         holdEnabled = restored.holdEnabled,
+                        sleepytimeTimeoutMinutes = restored.sleepytimeTimeoutMinutes,
                         showDevicePicker = selected == null && restored.devices.size > 1,
                         bannerError = null,
                     )
@@ -206,6 +216,7 @@ class SnooViewModel(
                         devices = session.devices,
                         selectedDevice = selected,
                         holdEnabled = session.holdEnabled,
+                        sleepytimeTimeoutMinutes = session.sleepytimeTimeoutMinutes,
                         liveStatus = SnooLiveStatus(),
                         showDevicePicker = selected == null && session.devices.size > 1,
                         showAccountSheet = false,
@@ -374,13 +385,79 @@ class SnooViewModel(
         dispatchCommand(device = device, level = level, command = command, feedback = feedback)
     }
 
+    fun setSleepytimeTimeoutMinutes(minutes: Int) {
+        val normalized = com.example.snoo.storage.SecureCredentialStore
+            .normalizeSleepytimeTimeoutMinutes(minutes)
+        _uiState.update { it.copy(sleepytimeTimeoutMinutes = normalized) }
+        viewModelScope.launch {
+            repository.saveSleepytimeTimeoutMinutes(normalized)
+        }
+    }
+
+    fun setSleepytimeSounds(enabled: Boolean) {
+        val device = _uiState.value.selectedDevice ?: return
+        if (_uiState.value.isAnyCommandInFlight) return
+
+        val timeoutMinutes = _uiState.value.sleepytimeTimeoutMinutes
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isSendingSleepytimeSounds = true,
+                    bannerError = null,
+                )
+            }
+            try {
+                repository.sendCommand(
+                    device = device,
+                    command = SnooCommand.SetStickyWhiteNoise(
+                        enabled = enabled,
+                        timeoutMinutes = timeoutMinutes,
+                    ),
+                )
+                _uiState.update { state ->
+                    state.copy(
+                        isSendingSleepytimeSounds = false,
+                        liveStatus = state.liveStatus.copy(
+                            stickyWhiteNoise = enabled,
+                            lastUpdatedEpochMs = System.currentTimeMillis(),
+                            lastErrorMessage = null,
+                        ),
+                        snackbarFeedback = SnackbarFeedback.SleepytimeSoundsSent(
+                            enabled = enabled,
+                            timeoutMinutes = timeoutMinutes,
+                        ),
+                    )
+                }
+            } catch (e: SnooException) {
+                _uiState.update {
+                    it.copy(
+                        isSendingSleepytimeSounds = false,
+                        bannerError = BannerError(
+                            message = e.message ?: "Could not update Sleepytime Sounds.",
+                            requiresReauth = e.requiresReauth,
+                        ),
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSendingSleepytimeSounds = false,
+                        bannerError = BannerError(
+                            message = e.message ?: "Unexpected error updating Sleepytime Sounds.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     private fun dispatchCommand(
         device: SnooDevice,
         level: SnooLevel,
         command: SnooCommand,
         feedback: SnackbarFeedback,
     ) {
-        if (_uiState.value.inFlightCommandLevel != null) return
+        if (_uiState.value.isAnyCommandInFlight) return
 
         viewModelScope.launch {
             _uiState.update {

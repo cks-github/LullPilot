@@ -97,11 +97,32 @@
     <string name="account_sign_out_confirm_body">This will disconnect the live bassinet stream and permanently remove your saved SNOO credentials from this device.</string>
     <string name="account_sign_out_confirm_button">Sign Out</string>
 
+    <!-- Sleepytime Sounds (Sticky White Noise) -->
+    <string name="status_sleepytime_sounds_on">Sleepytime Sounds On</string>
+    <string name="sleepytime_card_title">Sleepytime Sounds</string>
+    <string name="sleepytime_card_subtitle">Plays white noise without motion until the timer ends.</string>
+    <string name="sleepytime_status_on">Playing</string>
+    <string name="sleepytime_status_off">Off</string>
+    <string name="sleepytime_duration_label">Sound Timer</string>
+    <string name="sleepytime_duration_minutes">%1$d min</string>
+    <string name="sleepytime_duration_hours">%1$d hr</string>
+    <string name="sleepytime_duration_hours_minutes">%1$d hr %2$d min</string>
+    <string name="sleepytime_preset_minutes">%1$dm</string>
+    <string name="sleepytime_preset_hours">%1$dh</string>
+    <string name="sleepytime_decrease_cd">Decrease Sleepytime Sounds timer by 5 minutes</string>
+    <string name="sleepytime_increase_cd">Increase Sleepytime Sounds timer by 5 minutes</string>
+    <string name="sleepytime_start_button">Start Sleepytime Sounds</string>
+    <string name="sleepytime_update_button">Update Timer</string>
+    <string name="sleepytime_stop_button">Stop Sounds</string>
+    <string name="sleepytime_sending">Updating Sleepytime Sounds…</string>
+
     <!-- Feedback Messages -->
     <string name="feedback_weaning_sent">Weaning Mode sent (%1$s)</string>
     <string name="feedback_level_sent">%1$s command sent (%2$s)</string>
     <string name="feedback_stop_sent">Stop command sent</string>
     <string name="feedback_hold_on">Hold ON</string>
     <string name="feedback_hold_off">Hold OFF</string>
+    <string name="feedback_sleepytime_started">Sleepytime Sounds started for %1$s</string>
+    <string name="feedback_sleepytime_stopped">Sleepytime Sounds stopped</string>
     <string name="feedback_devices_refreshed">Found %1$d connected bassinet(s)</string>
 </resources>
